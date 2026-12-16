@@ -220,8 +220,13 @@ interface SystemPromptSeam {
 
 /** The prompt-assembly context the seam passes to text providers. */
 export type MemoryAssembleContext = {
-  readonly agent?: { readonly session?: { readonly header?: { readonly cwd?: string; readonly id?: string } } }
+  /** 官方 0.3.0 起文档里的写法。 */
+  readonly session?: MemorySession
+  /** 旧写法；0.3.0 实测仍给，但官方已不再写进类型，留着兼容。 */
+  readonly agent?: { readonly session?: MemorySession }
 }
+
+type MemorySession = { readonly header?: { readonly cwd?: string; readonly id?: string } }
 
 /**
  * Register the product guide and the memory context in the plugin scope.
@@ -247,7 +252,8 @@ export function registerMemoryContext(ctx: Context): void {
       // A bare assemble (tests/diagnostics) has no agent; and without a home
       // or a session cwd there is nothing to anchor memory to.
       const home = dshHome()
-      const session = context.agent?.session
+      // 两种都认：哪天旧写法被删，记忆也不会悄悄不注入。
+      const session = context.session ?? context.agent?.session
       const cwd = session?.header?.cwd
       if (cwd === undefined || session === undefined) return ''
       let text = captured.get(session)
