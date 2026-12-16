@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2-4d6bfe?style=flat-square" alt="DeepSeek Harness 0.2.2">
+  <img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0-4d6bfe?style=flat-square" alt="DeepSeek Harness 0.3.0">
   <img src="https://img.shields.io/badge/Platform-Windows-0078d4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/DSH-Plugin-8b5cf6?style=flat-square" alt="DSH plugin">
   <a href="https://doi.org/10.5281/zenodo.23600993"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.23600993-4a6fa5?style=flat-square" alt="DOI 10.5281/zenodo.23600993"></a>
@@ -141,7 +141,7 @@
 完全退出官方桌面端（托盘 → 退出）后运行下面的命令，`dsh` 在官方桌面端安装目录的 `resources\runtime\cli\bin\dsh.cmd`：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.2.0/see-sol-lab-dsh-qol-1.2.0.tgz
+dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.3.0/see-sol-lab-dsh-qol-1.3.0.tgz
 ```
 
 1.0.x 没有应用内更新，要用这条命令手动更新一次，以后在「设置 → 生活质量包 → 版本与更新」里点一下就行。
