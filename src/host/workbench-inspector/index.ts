@@ -55,6 +55,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'workbench/unsupported': Record<string, never>
     /** DSH-QoL：保存记忆时文件已被别处改过（助手或其他编辑器），需刷新后再改。 */
     'workbench/memory-changed': { readonly path: string }
+    'workbench/memory-too-large': { readonly path: string }
     /** DSH-QoL：会话还在加载中，不能删。 */
     'workbench/session-busy': Record<string, never>
   }
@@ -223,6 +224,7 @@ export class WorkbenchInspector extends TypertRemoteService {
   async saveGlobalMemory(content: string, expected: string, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const path = join(dshHome(), 'memory.md')
+    refuseOversized(content, path)
     if (readMemoryText(path) !== expected) {
       throw new RemoteError('workbench/memory-changed', 'The global memory file changed. Reopen it before saving.', { path })
     }
@@ -242,7 +244,9 @@ export class WorkbenchInspector extends TypertRemoteService {
   async saveProjectMemory(sessionId: SessionId, content: string, expected: string, signal: AbortSignal): Promise<void> {
     const cwd = await this.cwd(sessionId, signal)
     const path = join(cwd, projectMemoryFileName(cwd))
-    if (readMemoryText(path) !== expected) {
+    refuseOversized(content, path)
+    // 编辑器拿到的原文经官方 fs 解码，会去掉开头的 BOM；这里读的是原样字节，比较前两边都去掉。
+    if (withoutBom(readMemoryText(path)) !== withoutBom(expected)) {
       throw new RemoteError('workbench/memory-changed', 'The project memory file changed. Refresh before saving.', { path })
     }
     atomicWriteText(path, content)
@@ -413,6 +417,17 @@ function readMemoryText(path: string): string | null {
   } catch {
     return null
   }
+}
+
+/** 存进去的文字超过读取上限，下次就读不出、也存不了了：超了直接拒绝。 */
+function refuseOversized(content: string, path: string): void {
+  if (content.length > MEMORY_CONTENT_MAX) {
+    throw new RemoteError('workbench/memory-too-large', `Memory text exceeds ${String(MEMORY_CONTENT_MAX)} characters; shorten it before saving.`, { path })
+  }
+}
+
+function withoutBom(text: string | null): string | null {
+  return text?.startsWith('﻿') === true ? text.slice(1) : text
 }
 
 /**

@@ -54,6 +54,8 @@ export function safeArchivePath(raw: string): string | undefined {
     // portable instead of failing mid-write with io-error on one platform
     // (Fable acceptance ruling, 2026-09-13).
     if (/[<>"|?*]/u.test(segment)) return undefined
+    // Windows device names (nul.txt included) write to the device, not a file.
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/iu.test(segment)) return undefined
   }
   return segments.join('/')
 }

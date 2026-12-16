@@ -161,7 +161,8 @@ export function registerGitTools(ctx: Context): void {
       return { card: 'generic', title: cardTitle('git_diff', args.cwd, detail) }
     },
     async execute(args: { cwd?: string; scope: 'staged' | 'unstaged'; path?: string; wantPatch?: boolean }, exec: ToolExec) {
-      const cwd = cwdOf(args.cwd, exec)
+      // path 按仓库根解释（与描述、与写操作工具一致），会话目录可能在子目录里。
+      const cwd = (await git.repoIdentity(cwdOf(args.cwd, exec))).root
       return json(await git.diff(
         cwd,
         args.scope,

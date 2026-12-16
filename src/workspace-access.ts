@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, parse, resolve } from 'node:path'
 import SCRIPT from '../assets/grant-workspace-access.ps1'
-import { lastJsonLine, POWERSHELL, psArgs } from './low-label.ts'
+import { dropScript, lastJsonLine, POWERSHELL, psArgs } from './low-label.ts'
 
 /** 一个工作区的修复结果（脚本输出的那行 JSON）。 */
 export interface WorkspaceAccessResult {
@@ -33,8 +33,10 @@ function skipped(root: string): boolean {
 
 function runOne(root: string): Promise<WorkspaceAccessResult> {
   return new Promise((done) => {
-    execFile(POWERSHELL, psArgs('dsh-qol-grant-workspace-access.ps1', SCRIPT, ['-Root', root]),
+    const args = psArgs('dsh-qol-grant-workspace-access.ps1', SCRIPT, ['-Root', root])
+    execFile(POWERSHELL, args,
       { timeout: 10 * 60_000, windowsHide: true }, (error, stdout) => {
+        dropScript(args)
         const parsed = lastJsonLine<WorkspaceAccessResult>(String(stdout), error ?? undefined)
         done('value' in parsed ? parsed.value : { root, changed: false, error: parsed.error })
       })

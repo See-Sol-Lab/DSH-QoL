@@ -112,6 +112,8 @@ export function readProjectMemoryFile(path: string, cap = MEMORY_FILE_CAP): Memo
     return { ...whole, autoArea: area === '' ? 'absent' : 'included' }
   }
   if (area === '') return { path, status: 'truncated', text: headBytes(whole.text, cap), autoArea: 'absent' }
+  // 归档区自己就超了上限：只能整体截头，上限是硬的。
+  if (Buffer.byteLength(area, 'utf8') > cap) return { path, status: 'truncated', text: headBytes(area, cap), autoArea: 'included' }
   const human = whole.text.slice(0, begin) + whole.text.slice(end + AREA_END.length)
   const marker = '\n…（以上为节选 / excerpt above）…\n'
   const room = cap - Buffer.byteLength(area, 'utf8') - Buffer.byteLength(marker, 'utf8')

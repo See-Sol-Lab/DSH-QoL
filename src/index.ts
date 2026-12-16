@@ -203,7 +203,8 @@ function applyLowLabelRevoke(ctx: Context, config: Config): void {
         revokeLowLabelsSync(current.roots(), current.home)
       })
     }
-    if (config.revokeLowLabel.get() === false) return
+    // 只在本进程第一次 apply 时撤：插件重装或在线更新时 Host 还在跑，官方沙箱仍记着已授权，撤了会让后续命令报权限错。
+    if (!first || config.revokeLowLabel.get() === false) return
     void revokeLowLabels(roots(), home).then((results) => {
       const changed = results.filter(result => result.marked)
       if (changed.length > 0) console.info(`[dsh-qol] revoked sandbox Low labels on ${changed.map(result => result.root).join(', ')}`)

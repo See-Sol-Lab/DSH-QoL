@@ -8,9 +8,9 @@
  */
 
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { EOL, tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import SCRIPT from '../assets/revoke-low-label.ps1'
 
 /**
@@ -92,11 +92,18 @@ export const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System3
  * @returns 传给 execFile 的参数。
  */
 export function psArgs(name: string, text: string, args: readonly string[]): string[] {
-  const script = join(tmpdir(), name)
+  // 每次一个新的专属目录：同时跑的两个 Host 不会互相覆盖脚本，别的进程也没法预先占好这个路径。
+  const script = join(mkdtempSync(join(tmpdir(), 'dsh-qol-')), name)
   // 必须带 BOM：Windows PowerShell 5.1 读无 BOM 的 .ps1 按系统 ANSI 代码页解码，
   // 中文系统（936）下中文注释会吞掉换行，脚本直接解析失败（#1）。
   writeFileSync(script, `﻿${text}`, 'utf8')
   return ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, ...args]
+}
+
+/** 跑完删掉 psArgs 建的临时目录。 */
+export function dropScript(args: readonly string[]): void {
+  const script = args[args.indexOf('-File') + 1]
+  if (script !== undefined) rmSync(dirname(script), { recursive: true, force: true })
 }
 
 /**
@@ -160,7 +167,9 @@ function record(home: string, reason: string, results: LowLabelResult[]): void {
  */
 export async function revokeLowLabels(roots: readonly string[], home: string): Promise<LowLabelResult[]> {
   const results = roots.length === 0 ? [] : await new Promise<LowLabelResult[]>((resolve) => {
-    execFile(POWERSHELL, argsFor(roots, home), { timeout: roots.length * 10 * 60_000, windowsHide: true }, (error, stdout) => {
+    const args = argsFor(roots, home)
+    execFile(POWERSHELL, args, { timeout: roots.length * 10 * 60_000, windowsHide: true }, (error, stdout) => {
+      dropScript(args)
       resolve(parseAll(roots, String(stdout), error ?? undefined))
     })
   })
@@ -178,10 +187,13 @@ export async function revokeLowLabels(roots: readonly string[], home: string): P
 export function revokeLowLabelsSync(roots: readonly string[], home: string): LowLabelResult[] {
   let results: LowLabelResult[] = []
   if (roots.length > 0) {
+    const args = argsFor(roots, home)
     try {
-      results = parseAll(roots, execFileSync(POWERSHELL, argsFor(roots, home), { timeout: roots.length * 2 * 60_000, windowsHide: true, encoding: 'utf8' }))
+      results = parseAll(roots, execFileSync(POWERSHELL, args, { timeout: roots.length * 2 * 60_000, windowsHide: true, encoding: 'utf8' }))
     } catch (error) {
       results = parseAll(roots, String((error as { stdout?: unknown }).stdout ?? ''), error)
+    } finally {
+      dropScript(args)
     }
   }
   record(home, 'exit', results)
