@@ -8,6 +8,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS_INSPECTOR } from '../locales-inspector.ts'
 import type { WorkbenchDesk } from '../desk.ts'
 import type { InstructionSender } from '../instructions.ts'
+import type { ForgePresence } from '../forge-presence.ts'
 
 /**
  * The generated `workbenchInspector` Remote namespace the plugin entry mounts:
@@ -22,6 +23,8 @@ export interface ViewInjected {
   /** DSH-QoL：记忆读写面（经 Host inspector；替代 DeepSeekGUI 的桌面控制通道）。 */
   desk: WorkbenchDesk
   submitInstruction: InstructionSender
+  /** 官方 Forge 是否开着；开着时收起与它撞车的部分。 */
+  forge: ForgePresence
 }
 
 /** Locale seat plus the injected business props. */

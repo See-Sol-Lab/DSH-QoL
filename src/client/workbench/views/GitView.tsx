@@ -8,7 +8,7 @@
  * first (a placeholder when there are none), the repository below. The
  * overview read already carries both, so one refresh serves both.
  */
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { ConversationSnapshot, ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: the chat view's snapshot shape (useConversation 'chat').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -17,7 +17,9 @@ import { historyOf, reviewHistory } from '../inspector/history-model.ts'
 import { caption, clock, dateTime, mono, ReadStatus, sectionTitle, Toolbar, useRead, view, type ViewProps } from './shared.tsx'
 import { WorktreeSection } from './WorktreeView.tsx'
 
-export function GitView({ inspector, sessionId, t, useConversation }: ViewProps & Pick<ConvViewProps, 'useConversation'>) {
+export function GitView({ inspector, sessionId, t, useConversation, forge }: ViewProps & Pick<ConvViewProps, 'useConversation'>) {
+  // 官方 Forge 开着时，最近提交交给官方改动页里的提交选择，这里不重复列。
+  const forgeOn = useSyncExternalStore(forge.subscribe, forge.on)
   const read = useRead<WorkbenchOverview>('overview', async (id, signal) => await inspector.overview(id, signal), sessionId)
   const overview = read.value
   // This session's commit/push/PR outcomes come from the tool cards the
@@ -62,8 +64,8 @@ export function GitView({ inspector, sessionId, t, useConversation }: ViewProps 
                 </span>
               ))}
           </div>
-          <div style={sectionTitle}>{t('git.commits')}</div>
-          {overview.commits.length === 0
+          {!forgeOn && <div style={sectionTitle}>{t('git.commits')}</div>}
+          {forgeOn ? null : overview.commits.length === 0
             ? <div style={caption}>{t('git.noCommits')}</div>
             : overview.commits.map(commit => (
               <div key={commit.sha} style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>

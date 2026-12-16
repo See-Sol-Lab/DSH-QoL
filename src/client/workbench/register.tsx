@@ -21,6 +21,7 @@ import { MemorySettingsSection } from './memory/MemorySettingsSection.tsx'
 import { GitPrToolRow } from './cards/tool-rows.tsx'
 import { instructionSender } from './instructions.ts'
 import { createWorkbenchDesk } from './desk.ts'
+import { watchForge } from './forge-presence.ts'
 import { NS_TOOLS, en as toolsEn, zh as toolsZh, type ToolsKey } from './locales-tools.ts'
 import { NS_INSPECTOR, en as inspectorEn, zh as inspectorZh, type InspectorKey } from './locales-inspector.ts'
 import { NS_MEMORY, en as memoryEn, zh as memoryZh, type MemoryKey } from './locales-memory.ts'
@@ -50,11 +51,10 @@ const GIT_PR_TOOL_KEYS = [
   'pr_availability', 'pr_existing', 'pr_create',
 ] as const
 
-/** 对话 / 轨迹旁边的标签，按顺序。 */
-const VIEWS = [
-  { id: 'dsh-qol-changes', order: 20, label: 'view.changes', component: ChangesView },
-  { id: 'dsh-qol-git', order: 21, label: 'view.git', component: GitView },
-] as const
+/** 「改动」标签：官方 Forge 开着时收起，改用官方的改动页。 */
+const CHANGES_VIEW = { id: 'dsh-qol-changes', order: 20, label: 'view.changes' } as const
+/** 「Git」标签：始终在；Forge 开着时只收起与官方重叠的最近提交。 */
+const GIT_VIEW = { id: 'dsh-qol-git', order: 21, label: 'view.git' } as const
 
 const MEMORY_VIEW_ORDER = 23
 const MEMORY_SECTION_ORDER = 46
@@ -97,24 +97,50 @@ export async function applyWorkbench(ctx: Context): Promise<void> {
   await ctx.inject(['slots', 'remote.workbenchInspector'], (scoped) => {
     const inspector = scoped.remote.workbenchInspector
     const desk = createWorkbenchDesk(inspector)
-    scoped.slots.inject('conversation.view', function* () {
-      for (const entry of VIEWS) {
-        yield scoped.slots.register({
+    const forge = watchForge(scoped)
+    const viewInject = (sessionId: string) => ({ ...instructions(sessionId), inspector, desk, forge })
+    // 「改动」随 Forge 开关注册 / 撤下：插槽条目没有显隐开关，只能整条撤。
+    let disposeChanges: (() => void) | null = null
+    const syncChanges = (): void => {
+      if (forge.on()) {
+        disposeChanges?.()
+        disposeChanges = null
+      } else if (disposeChanges === null) {
+        disposeChanges = scoped.slots.register({
           name: 'conversation.view',
-          id: entry.id,
-          order: entry.order,
+          id: CHANGES_VIEW.id,
+          order: CHANGES_VIEW.order,
           locale: NS_INSPECTOR,
-          label: () => t(entry.label),
-          inject: (sessionId: string) => ({ ...instructions(sessionId), inspector, desk }),
-        }, entry.component)
+          label: () => t(CHANGES_VIEW.label),
+          inject: viewInject,
+        }, ChangesView)
       }
+    }
+    scoped.effect(() => {
+      syncChanges()
+      const unsubscribe = forge.subscribe(syncChanges)
+      return () => {
+        unsubscribe()
+        disposeChanges?.()
+        disposeChanges = null
+      }
+    }, 'dsh-qol: changes view')
+    scoped.slots.inject('conversation.view', function* () {
+      yield scoped.slots.register({
+        name: 'conversation.view',
+        id: GIT_VIEW.id,
+        order: GIT_VIEW.order,
+        locale: NS_INSPECTOR,
+        label: () => t(GIT_VIEW.label),
+        inject: viewInject,
+      }, GitView)
       yield scoped.slots.register({
         name: 'conversation.view',
         id: 'dsh-qol-memory',
         order: MEMORY_VIEW_ORDER,
         locale: NS_INSPECTOR,
         label: () => t('view.memory'),
-        inject: (sessionId: string) => ({ ...instructions(sessionId), inspector, desk, tm }),
+        inject: (sessionId: string) => ({ ...viewInject(sessionId), tm }),
       }, MemoryView)
     })
     scoped.slots.inject('settings.section', () =>
