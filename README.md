@@ -134,14 +134,14 @@
 - **Git 与 PR 工具**：给助手的一组工具（`git_status`、`git_diff`、`git_stage`、`git_unstage`、`git_revert`、`git_commit`、`git_push_preview`、`git_push`、`pr_availability`、`pr_existing`、`pr_create`），对话里显示为结果卡片；提交、推送、建 PR 这些写操作需要你审批。
 - **应用内更新**：每天最多向 GitHub 查一次新版本（GitHub 会看到你的 IP，可在设置里关掉），有新版本时提示，点一下就下载安装，不用去 GitHub 手动装。下载不走系统代理，靠代理访问 GitHub 的话需要开 TUN 模式。
 - **系统通知**：需要审批、助手在提问、后台工作完成或失败时弹 Windows 系统通知；窗口在前台且正看着那个会话时不打扰，点通知回到那个会话。
-- **看图提示**：每一步告诉助手当前模型能不能看图。换成纯文本模型后，你让它看网页或图片，它会先问你要不要换模型，而不是反复截图又读不到。
+- **看图提示**：每一步告诉助手当前模型能不能看图。换成纯文本模型后，你让它看网页、看屏幕或图片，它会先问你要不要换模型，而不是反复截图又读不到。
 
 ## 安装与更新
 
 完全退出官方桌面端（托盘 → 退出）后运行下面的命令，`dsh` 在官方桌面端安装目录的 `resources\runtime\cli\bin\dsh.cmd`：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.3.0/see-sol-lab-dsh-qol-1.3.0.tgz
+dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.3.1/see-sol-lab-dsh-qol-1.3.1.tgz
 ```
 
 1.0.x 没有应用内更新，要用这条命令手动更新一次，以后在「设置 → 生活质量包 → 版本与更新」里点一下就行。

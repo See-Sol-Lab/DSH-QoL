@@ -108,6 +108,39 @@ export function compactLine(text: string, max = 400): string {
   return `${oneLine.slice(0, max)}…`
 }
 
+/** Read a `{ locale: text }` display map defensively. */
+function readLocalizedMap(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const out: Record<string, string> = {}
+  let count = 0
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') {
+      out[key] = entry
+      count += 1
+    }
+  }
+  return count > 0 ? out : undefined
+}
+
+/** Read the optional `intent` metadata attached to a pending question item. */
+function readQuestionIntent(value: unknown): PendingQuestionIntent | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  const intent: {
+    kind?: string
+    subject?: string
+    display?: { question?: Readonly<Record<string, string>> }
+  } = {}
+  if (typeof record.kind === 'string') intent.kind = record.kind
+  if (typeof record.subject === 'string') intent.subject = record.subject
+  if (typeof record.display === 'object' && record.display !== null) {
+    const question = readLocalizedMap((record.display as Record<string, unknown>).question)
+    if (question !== undefined) intent.display = { question }
+  }
+  if (intent.kind === undefined && intent.subject === undefined && intent.display === undefined) return undefined
+  return intent
+}
+
 /**
  * Read the shared fields of an official pending interaction defensively.
  * Pending approvals/questions are session-scoped official facts; consumers
@@ -126,18 +159,53 @@ export function readPending(value: unknown): PendingRead | null {
   if (typeof record.toolName === 'string') read.toolName = record.toolName
   if (typeof record.reason === 'string') read.reason = record.reason
   if (Array.isArray(record.questions)) {
-    const questions: { id?: string; question?: string }[] = []
+    const questions: PendingQuestionItem[] = []
     for (const item of record.questions) {
       if (typeof item !== 'object' || item === null) continue
       const row = item as Record<string, unknown>
+      const intent = readQuestionIntent(row.intent)
       questions.push({
         ...(typeof row.id === 'string' ? { id: row.id } : {}),
         ...(typeof row.question === 'string' ? { question: row.question } : {}),
+        ...(typeof row.detail === 'string' ? { detail: row.detail } : {}),
+        ...(intent !== undefined ? { intent } : {}),
       })
     }
     read.questions = questions
   }
   return read
+}
+
+/**
+ * Detect a blocking approval carried over the question channel (such as CUA
+ * application-access and system-input approvals in DSH 0.3.0-rc.3+).
+ * @param read - parsed pending interaction.
+ * @returns the single approval question item, or null for ordinary questions.
+ */
+export function approvalQuestionOf(read: PendingRead): PendingQuestionItem | null {
+  if (read.kind !== 'question' || read.questions?.length !== 1) return null
+  const [item] = read.questions
+  if (item === undefined) return null
+  if (item.intent?.kind === 'approval') return item
+  if (item.id === 'cua-app-access' || item.id === 'cua-system-input') return item
+  return null
+}
+
+/** Optional approval/presentation intent carried on a pending question item. */
+export interface PendingQuestionIntent {
+  readonly kind?: string
+  readonly subject?: string
+  readonly display?: {
+    readonly question?: Readonly<Record<string, string>>
+  }
+}
+
+/** One narrow item inside a pending question interaction. */
+export interface PendingQuestionItem {
+  readonly id?: string
+  readonly question?: string
+  readonly detail?: string
+  readonly intent?: PendingQuestionIntent
 }
 
 /** Narrow shape the notifier reads off official pending interactions. */
@@ -147,5 +215,5 @@ export interface PendingRead {
   callId?: string
   toolName?: string
   reason?: string
-  questions?: readonly { id?: string; question?: string }[]
+  questions?: readonly PendingQuestionItem[]
 }

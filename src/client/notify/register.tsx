@@ -21,6 +21,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  */
 export function applyNotify(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS_NOTIFY, { zh, en }), 'dsh-qol: notify dictionaries')
+  const resolveText = (text: Readonly<Record<string, string>>): string => {
+    try {
+      if (typeof ctx.locale?.resolveText === 'function' && typeof text.en === 'string') {
+        return ctx.locale.resolveText(text as { en: string; [locale: string]: string })
+      }
+    } catch {
+      // 回退到按当前语言直接查表，避免意外数据拖垮通知。
+    }
+    const active = ctx.locale?.getLocale?.().active
+    if (typeof active === 'string' && typeof text[active] === 'string') return text[active]
+    return text.en ?? Object.values(text)[0] ?? ''
+  }
   ctx.inject(['jobs', 'slots', 'uiWorkspace'], (scoped) => {
     const jobs = (scoped.get('jobs') as { state: NotificationWatcherProps['jobs'] }).state
     scoped.slots.inject('sidebar.footer.action', () =>
@@ -29,7 +41,11 @@ export function applyNotify(ctx: Context): void {
         id: 'dsh-qol-notify',
         order: 20,
         locale: NS_NOTIFY,
-        inject: () => ({ jobs, openSession: (sessionId: SessionId): void => { scoped.uiWorkspace.openSession(sessionId) } }),
+        inject: () => ({
+          jobs,
+          resolveText,
+          openSession: (sessionId: SessionId): void => { scoped.uiWorkspace.openSession(sessionId) },
+        }),
       }, NotificationWatcher))
   })
 }

@@ -125,16 +125,28 @@ const SANDBOX_NOTE_ACCESS = SANDBOX_ACCESS_TEXT.trimEnd()
  */
 function applySandboxNote(ctx: Context, config: Config): void {
   ctx.inject(['systemPrompt'], (scoped) => {
+    type SandboxSession = { readonly header?: { readonly cwd?: string; readonly agentPreset?: string } }
+    type SandboxAssembleContext = {
+      readonly session?: SandboxSession
+      readonly agent?: { readonly session?: SandboxSession }
+    }
     const systemPrompt = (scoped as unknown as { systemPrompt: {
-      variable(name: string, provider: () => string): () => void
+      variable(name: string, provider: (context: SandboxAssembleContext) => string): () => void
       context(section: { name: string; order: number; text: string }): () => void
     } }).systemPrompt
     scoped.effect(() => {
-      const disposeVariable = systemPrompt.variable('dsh_qol_sandbox_note', () => [
-        config.revokeLowLabel.get() === false ? undefined : SANDBOX_NOTE_REVOKE,
-        config.fixWorkspaceAccess.get() === false ? undefined : SANDBOX_NOTE_ACCESS,
-        SANDBOX_NOTE_RULES,
-      ].filter(part => part !== undefined).join(EOL))
+      const disposeVariable = systemPrompt.variable('dsh_qol_sandbox_note', (context) => {
+        const session = context.session ?? context.agent?.session
+        // Chat 预设或无工作目录会话没有本地命令工具，不注入工作区沙箱说明。
+        if (session !== undefined && (session.header?.cwd === undefined || session.header.agentPreset === 'chat')) {
+          return ''
+        }
+        return [
+          config.revokeLowLabel.get() === false ? undefined : SANDBOX_NOTE_REVOKE,
+          config.fixWorkspaceAccess.get() === false ? undefined : SANDBOX_NOTE_ACCESS,
+          SANDBOX_NOTE_RULES,
+        ].filter(part => part !== undefined).join(EOL)
+      })
       // 排在生活质量包说明（999_999）之前、记忆（1_000_000）之前。
       const disposeSection = systemPrompt.context({ name: 'dsh-qol:sandbox', order: 999_998, text: '{{dsh_qol_sandbox_note}}' })
       return () => { disposeSection(); disposeVariable() }

@@ -77,8 +77,8 @@ export function modelSightText(sight: ModelSight, sighted: readonly string[]): s
   // 工具往下干，用户根本没机会换模型。看网站/看图这类请求要先停下来问。
   return [
     `Current model: ${sight.name} — it does NOT accept images (text only).`,
-    'A browser screenshot still saves a file, but you cannot read its content; image attachments are rejected for this model.',
-    `If the user asks you to look at a website, a page, a screenshot or a picture, STOP before touching the browser: say in one sentence that this model cannot see images and ask whether to switch to a model with image input${alternatives}. Only continue with text tools (browser_snapshot) if the user says text is enough.`,
+    'Browser and computer-use (CUA) screenshots still run or save files, but you cannot see them; image attachments are rejected for this model.',
+    `If the user asks you to look at a website, a page, the screen, a screenshot, a picture, or operate apps visually via computer use, STOP before taking screenshots or operating the screen: say in one sentence that this model cannot see images and ask whether to switch to a model with image input${alternatives}. Only continue with text tools (such as browser_snapshot) if the user says text is enough.`,
     'Do not retry the screenshot.',
   ].join(' ')
 }

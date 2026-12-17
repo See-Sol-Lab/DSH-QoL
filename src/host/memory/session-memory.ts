@@ -61,10 +61,15 @@ export interface MemoryFiles {
   readonly projectPath: string
 }
 
+/** Resolve the global memory file under the DSH home directory. */
+export function globalMemoryPathOf(home: string): string {
+  return join(home, 'memory.md')
+}
+
 /** Resolve the two flat memory files (project: `<folder>.memory.md`, D20 2026-09-06). */
 export function memoryFilesOf(home: string, cwd: string): MemoryFiles {
   return {
-    globalPath: join(home, 'memory.md'),
+    globalPath: globalMemoryPathOf(home),
     projectPath: join(cwd, projectMemoryFileName(cwd)),
   }
 }
@@ -180,6 +185,26 @@ export function memorySectionText(files: MemoryFiles): string {
   return sectionTextOf(files, readMemoryFile(files.globalPath), readProjectMemoryFile(files.projectPath))
 }
 
+/**
+ * Read only the global memory file for sessions without a workspace (or Chat
+ * preset, which has no filesystem tools). Returns empty when no global memory
+ * text is present so minimal Chat prompts stay quiet.
+ * @param globalPath - `<DSH home>/memory.md`.
+ * @returns the global-only section text, or `''` when absent/empty/unreadable.
+ */
+export function globalMemorySectionText(globalPath: string): string {
+  const globalView = readMemoryFile(globalPath)
+  if (globalView.text === '') return ''
+  const globalBody = `\`\`\`memory\n${globalView.text}\n\`\`\``
+  return [
+    '## DeepSeekGUI global memory (injected once per session window)',
+    `Global memory (facts about the user across conversations; user-edited, model read-only): ${globalView.path}`,
+    globalView.status === 'truncated'
+      ? `(file exceeded the injection cap; truncated)\n${globalBody}`
+      : globalBody,
+  ].join('\n\n')
+}
+
 function sectionTextOf(files: MemoryFiles, globalView: MemoryFileView, projectView: MemoryFileView): string {
   const statusText = (view: MemoryFileView): string => {
     if (view.status === 'absent') return '(file does not exist yet)'
@@ -214,7 +239,9 @@ interface SystemPromptSeam {
   context(section: {
     readonly name: string
     readonly order: number
-    readonly text: string
+    readonly text: string | ((context: MemoryAssembleContext) => string)
+    readonly interpolate?: boolean
+    readonly required?: boolean
   }): () => void
 }
 
@@ -226,12 +253,24 @@ export type MemoryAssembleContext = {
   readonly agent?: { readonly session?: MemorySession }
 }
 
-type MemorySession = { readonly header?: { readonly cwd?: string; readonly id?: string } }
+type MemorySession = {
+  readonly header?: {
+    readonly cwd?: string
+    readonly id?: string
+    readonly agentPreset?: string
+  }
+}
+
+/** 工作区会话：带 cwd 且不是只开网页工具的 Chat 预设。 */
+function isWorkspaceSession(session: MemorySession | undefined): boolean {
+  return session?.header?.cwd !== undefined && session.header.agentPreset !== 'chat'
+}
 
 /**
  * Register the product guide and the memory context in the plugin scope.
- * The guide is static; the memory section is a variable resolved at every
- * assembly and captured once per loaded Session.
+ * The guide applies to workspace sessions; the memory section is marked
+ * `required` so Chat preset (`includeRuntimeContext: false`) still receives
+ * global memory while skipping project memory and workspace-only guidance.
  * @param ctx - plugin host context.
  */
 export function registerMemoryContext(ctx: Context): void {
@@ -240,25 +279,32 @@ export function registerMemoryContext(ctx: Context): void {
   const guide: Parameters<SystemPromptSeam['context']>[0] = {
     name: GUIDE_SECTION_NAME,
     order: GUIDE_SECTION_ORDER,
-    text: productGuide(),
+    interpolate: false,
+    text: (context) => {
+      const session = context.session ?? context.agent?.session
+      if (session !== undefined && !isWorkspaceSession(session)) return ''
+      return productGuide()
+    },
   }
   const provider: Parameters<SystemPromptSeam['context']>[0] = {
     name: MEMORY_SECTION_NAME,
     order: MEMORY_SECTION_ORDER,
+    required: true,
     text: '{{deepseekgui_memory}}',
   }
   ctx.effect(() => {
     const disposeVariable = systemPrompt.variable('deepseekgui_memory', (context) => {
-      // A bare assemble (tests/diagnostics) has no agent; and without a home
-      // or a session cwd there is nothing to anchor memory to.
+      // A bare assemble (tests/diagnostics) has no session; do not inject.
       const home = dshHome()
       // 两种都认：哪天旧写法被删，记忆也不会悄悄不注入。
       const session = context.session ?? context.agent?.session
-      const cwd = session?.header?.cwd
-      if (cwd === undefined || session === undefined) return ''
+      if (session === undefined) return ''
       let text = captured.get(session)
       if (text === undefined) {
-        text = memorySectionText(memoryFilesOf(home, cwd))
+        const cwd = session.header?.cwd
+        text = isWorkspaceSession(session) && cwd !== undefined
+          ? memorySectionText(memoryFilesOf(home, cwd))
+          : globalMemorySectionText(globalMemoryPathOf(home))
         captured.set(session, text)
       }
       return text

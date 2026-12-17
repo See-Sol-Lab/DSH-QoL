@@ -19,6 +19,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { NS_NOTIFY } from './locales.ts'
 import {
   advanceJobMemory,
+  approvalQuestionOf,
   compactLine,
   officialEventIdOf,
   readPending,
@@ -33,6 +34,8 @@ export type NotificationWatcherProps = PropsRuntime<'sidebar.footer.action'>
     openSession: (sessionId: SessionId) => void
     /** Client jobs snapshot (0.1.7: jobs left the session list for the job controller). */
     jobs: { getSnapshot(): { rows: Readonly<Record<string, readonly NotifyJobLike[]>> }; subscribe(listener: () => void): () => void }
+    /** Resolve a localized display map from official interactions (e.g. CUA approval copy). */
+    resolveText?: (text: Readonly<Record<string, string>>) => string
   }
 
 /** Notification kinds this consumer may emit. */
@@ -70,7 +73,7 @@ export function NotificationWatcher(props: NotificationWatcherProps) {
   const sessionFacts = { current: mainAreaShowsSession ? viewedSession : undefined, jobs: jobRows }
   const notified = useRef(new Set<string>())
   const jobMemory = useRef(new Map<string, string>())
-  const { t, openSession } = props
+  const { t, openSession, resolveText } = props
 
   const maybeNotify = useCallback((
     kind: NotifyKind,
@@ -106,13 +109,14 @@ export function NotificationWatcher(props: NotificationWatcherProps) {
     for (const [sessionId, interaction] of pending) {
       const read = readPending(interaction)
       if (read === null) continue
-      const kind: NotifyKind | null = read.kind === 'approval'
+      const approvalQuestion = approvalQuestionOf(read)
+      const kind: NotifyKind | null = read.kind === 'approval' || approvalQuestion !== null
         ? 'approval'
         : read.kind === 'question' || read.kind === 'plan-review'
           ? 'question'
           : null
       if (kind === null) continue
-      const id = kind === 'approval'
+      const id = read.kind === 'approval'
         ? officialEventIdOf({
           kind: 'approval',
           key: read.key,
@@ -125,18 +129,35 @@ export function NotificationWatcher(props: NotificationWatcherProps) {
           key: read.key,
           questions: read.questions,
         })
-      const tool = read.toolName ?? 'tool'
-      const reason = (read.reason ?? '').trim()
-      const body = kind === 'approval'
-        ? reason === ''
-          ? t('body.approval.noReason', { tool })
-          : t('body.approval', { tool, reason: compactLine(reason) })
-        : (() => {
-          const first = read.questions?.find(question => (question.question ?? '') !== '')?.question ?? ''
-          return first === ''
-            ? t('body.question.empty', { count: read.questions?.length ?? 0 })
-            : t('body.question', { first: compactLine(first) })
+      const body = approvalQuestion !== null
+        ? (() => {
+          const display = approvalQuestion.intent?.display?.question
+          const resolved = display === undefined
+            ? ''
+            : (resolveText?.(display) ?? display.en ?? Object.values(display)[0] ?? '')
+          const prompt = (resolved.trim() !== '' ? resolved : (approvalQuestion.question ?? '')).trim()
+          const subject = (approvalQuestion.intent?.subject ?? '').trim()
+          if (subject !== '' && prompt !== '') {
+            return t('body.approval', { tool: subject, reason: compactLine(prompt) })
+          }
+          if (subject !== '') return t('body.approval.noReason', { tool: subject })
+          if (prompt !== '') return compactLine(prompt)
+          return t('body.approval.noReason', { tool: approvalQuestion.id ?? 'tool' })
         })()
+        : kind === 'approval'
+          ? (() => {
+            const tool = read.toolName ?? 'tool'
+            const reason = (read.reason ?? '').trim()
+            return reason === ''
+              ? t('body.approval.noReason', { tool })
+              : t('body.approval', { tool, reason: compactLine(reason) })
+          })()
+          : (() => {
+            const first = read.questions?.find(question => (question.question ?? '') !== '')?.question ?? ''
+            return first === ''
+              ? t('body.question.empty', { count: read.questions?.length ?? 0 })
+              : t('body.question', { first: compactLine(first) })
+          })()
       maybeNotify(
         kind,
         sessionId as SessionId,
@@ -146,7 +167,7 @@ export function NotificationWatcher(props: NotificationWatcherProps) {
         current,
       )
     }
-  }, [pending, sessionFacts.current, t, maybeNotify])
+  }, [pending, sessionFacts.current, t, resolveText, maybeNotify])
 
   // Official job transitions: completed/failed edges notify once per job;
   // first sighting only establishes memory (baseline suppression).
