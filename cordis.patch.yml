@@ -1,7 +1,7 @@
 # DSH 生活质量包的组合层。
 #
 # 注意：补丁里的 config 是整份替换，不是合并（官方 app-boot 的约定）。所以每条
-# 覆盖都照抄官方 0.2.2-rc.1 组合里的完整配置，只改开关那一个字段；官方升级改了
+# 覆盖都照抄官方 0.4.0-rc.1 组合里的完整配置，只改开关那一个字段；官方升级改了
 # 这些配置时，这里要跟着核对。
 #
 # 本层排在官方 web-app 组合之后，所以下面的覆盖能盖住官方默认；用户在
@@ -32,11 +32,11 @@
     - id: qol-skill-manager
       name: '@see-sol-lab/dsh-qol/skill-manager'
 
-# 桌面产品统计：界面操作事件（带设备与账号 ID）。可热改。
+# 桌面与 Web 产品统计：界面操作事件（带设备与账号 ID）。可热改。
 - id: product-analytics
   config:
     enabled: false
-    appVersion: !!js process.env.DSH_CLIENT_VERSION
+    appVersion: !!js "ctx.get('profileContext')?.name === 'web' ? ctx.get('profileContext').runtimeVersion : process.env.DSH_CLIENT_VERSION"
 
 # 会话日志：随官方模型请求附带整段会话记录。可热改。
 - id: session-log-deepseek

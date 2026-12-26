@@ -15,6 +15,65 @@ import { join, parse, resolve } from 'node:path'
 import SCRIPT from '../assets/grant-workspace-access.ps1'
 import { dropScript, lastJsonLine, POWERSHELL, psArgs } from './low-label.ts'
 
+/** 兼容 0.3.x（workspace.path）与 0.4.0+（environments 多目录）的工作区注册表最小视图。 */
+export interface WorkspaceDirectoryRegistry {
+  list(): readonly {
+    readonly path?: unknown
+    readonly defaultEnvironmentId?: unknown
+  }[]
+  readonly environments?: {
+    get?(id: never): { readonly resources?: readonly { readonly kind?: unknown; readonly path?: unknown }[] } | undefined
+    mainDirectory?(id: never): string
+  }
+}
+
+/**
+ * 读取注册表里全部工作区的本地目录。
+ * 0.4.0 移除 Workspace.path、改为多目录环境后，优先读环境里的全部 dir 资源（兜底 mainDirectory），
+ * 同时保留 0.3.x 的 workspace.path 回退，让同一份包在两个大版本下都能正常工作。
+ * @param registry - 官方 workspaceRegistry 服务。
+ * @returns 去重后的工作区本地目录列表。
+ */
+export function workspaceDirectories(registry: WorkspaceDirectoryRegistry): string[] {
+  const roots: string[] = []
+  const seen = new Set<string>()
+  const push = (value: unknown): void => {
+    if (typeof value !== 'string' || value === '') return
+    const key = value.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    roots.push(value)
+  }
+  for (const workspace of registry.list()) {
+    let found = false
+    const envId = workspace.defaultEnvironmentId
+    if (typeof envId === 'string' && envId !== '' && registry.environments !== undefined) {
+      try {
+        const env = registry.environments.get?.(envId as never)
+        if (Array.isArray(env?.resources)) {
+          for (const resource of env.resources) {
+            if (resource?.kind === 'dir' && typeof resource.path === 'string' && resource.path !== '') {
+              push(resource.path)
+              found = true
+            }
+          }
+        }
+      } catch { /* 单条环境异常时不拖垮其余工作区 */ }
+      if (!found && typeof registry.environments.mainDirectory === 'function') {
+        try {
+          const main = registry.environments.mainDirectory(envId as never)
+          if (typeof main === 'string' && main !== '') {
+            push(main)
+            found = true
+          }
+        } catch { /* 环境记录缺失时跳过 */ }
+      }
+    }
+    if (!found) push(workspace.path)
+  }
+  return roots
+}
+
 /** 一个工作区的修复结果（脚本输出的那行 JSON）。 */
 export interface WorkspaceAccessResult {
   root: string

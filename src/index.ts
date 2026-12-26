@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-llm'
 import { registerModelSight } from './host/model-sight.ts'
 import { dshHome } from './host/home.ts'
 import { collectRoots, revokeLowLabels, revokeLowLabelsSync } from './low-label.ts'
-import { fixWorkspaceAccess } from './workspace-access.ts'
+import { fixWorkspaceAccess, workspaceDirectories } from './workspace-access.ts'
 import { EOL } from 'node:os'
 import SANDBOX_REVOKE_TEXT from '../assets/qol-sandbox-revoke.md'
 import SANDBOX_RULES_TEXT from '../assets/qol-sandbox-rules.md'
@@ -178,7 +178,7 @@ function applyWorkspaceAccess(ctx: Context, config: Config): void {
         }
       })
     }
-    const registered = (): string[] => scoped.workspaceRegistry.list().map(workspace => workspace.path)
+    const registered = (): string[] => workspaceDirectories(scoped.workspaceRegistry)
     check(registered())
     const timer = setInterval(() => { try { check(registered()) } catch { /* 注册表已卸载 */ } }, 5_000)
     scoped.effect(() => () => { clearInterval(timer) }, 'dsh-qol: workspace access watch')
@@ -202,7 +202,7 @@ type GlobalWithExit = typeof globalThis & { [EXIT_STATE]?: ExitState }
 function applyLowLabelRevoke(ctx: Context, config: Config): void {
   ctx.inject(['workspaceRegistry'], (scoped) => {
     const home = dshHome()
-    const roots = (): string[] => collectRoots(home, scoped.workspaceRegistry.list().map(workspace => workspace.path))
+    const roots = (): string[] => collectRoots(home, workspaceDirectories(scoped.workspaceRegistry))
     const state = globalThis as GlobalWithExit
     const first = state[EXIT_STATE] === undefined
     // 记下最后一次看到的工作区列表：退出时注册表可能已经卸载了。
