@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0-4d6bfe?style=flat-square" alt="DeepSeek Harness 0.3.0">
+  <img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3%20%2F%200.4-4d6bfe?style=flat-square" alt="DeepSeek Harness 0.3 / 0.4">
   <img src="https://img.shields.io/badge/Platform-Windows-0078d4?style=flat-square" alt="Windows">
   <img src="https://img.shields.io/badge/DSH-Plugin-8b5cf6?style=flat-square" alt="DSH plugin">
   <a href="https://doi.org/10.5281/zenodo.23600993"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.23600993-4a6fa5?style=flat-square" alt="DOI 10.5281/zenodo.23600993"></a>
@@ -60,7 +60,7 @@ The full description of every feature, with screenshots, is in the [Chinese READ
 Fully quit the official desktop app (tray → Quit), then run the command below. `dsh` is at `resources\runtime\cli\bin\dsh.cmd` in the official app's install folder.
 
 ```bash
-dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.3.1/see-sol-lab-dsh-qol-1.3.1.tgz
+dsh plugin --profile desktop add https://github.com/See-Sol-Lab/DSH-QoL/releases/download/v1.3.2/see-sol-lab-dsh-qol-1.3.2.tgz
 ```
 
 1.0.x has no in-app updates, so update with this command once. After that, one click under Settings → QoL Pack → Version and updates is enough.
